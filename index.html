@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Food & Health Tracker</title>
+  <!-- Chart.js (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    /* ---------- Basic layout ---------- */
+    :root{
+      --accent:#2e8b57; /* green */
+      --muted:#f4f6f8;
+      --card:#ffffff;
+      --danger:#d9534f;
+      --shadow: 0 6px 18px rgba(0,0,0,0.08);
+      --radius:12px;
+    }
+    html,body{height:100%;margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Thai",Tahoma;}
+    body{background:linear-gradient(#eef7f1,#ffffff 60%); padding:16px; color:#222;}
+    h1{margin:0 0 10px 0; font-size:20px; color:var(--accent);}
+    .wrap{display:flex; gap:16px; align-items:flex-start;}
+    /* Sidebar (calendar & controls) */
+    .sidebar{
+      width:360px; max-width:40%;
+      min-width:280px;
+      background:var(--card); border-radius:var(--radius); box-shadow:var(--shadow);
+      padding:14px; box-sizing:border-box;
+      height:calc(100vh - 40px); overflow:auto;
+    }
+    /* Main area */
+    .main{
+      flex:1; min-width:320px;
+      background:transparent;
+      height:calc(100vh - 40px); overflow:auto;
+    }
+
+    .card{background:var(--card); padding:12px; border-radius:12px; box-shadow:var(--shadow); margin-bottom:12px;}
+    label{display:block; font-size:13px; margin-bottom:6px; color:#333}
+    input[type="text"], input[type="number"], select, input[type="date"]{
+      width:100%; padding:10px; border-radius:8px; border:1px solid #e0e6ea; box-sizing:border-box;
+      font-size:15px; background:white;
+    }
+    input[type="file"]{font-size:14px;}
+    button{background:var(--accent); color:white; padding:10px 12px; border-radius:10px; border:0; font-weight:600; cursor:pointer;}
+    .btn-ghost{background:transparent; color:var(--accent); border:1px solid #d6e8dd;}
+    .small{font-size:13px; padding:8px 10px;}
+    .row{display:flex; gap:8px;}
+    .muted{color:#666; font-size:13px;}
+
+    /* calendar */
+    .calendar { width:100%; }
+    .cal-header{display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;}
+    .cal-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:6px;}
+    .cal-day{background:var(--muted); border-radius:8px; min-height:72px; padding:6px; box-sizing:border-box; position:relative; cursor:pointer;}
+    .cal-day .date-num{font-weight:700;}
+    .cal-day .cal-sum{position:absolute; right:6px; bottom:6px; font-size:12px; background:#fff; padding:4px 6px; border-radius:8px; box-shadow:0 2px 6px rgba(0,0,0,0.06);}
+    .cal-day.today{outline:2px solid rgba(46,139,87,0.2);}
+
+    /* food list */
+    .food-row{display:flex; gap:10px; align-items:center; padding:8px; border-radius:8px; border:1px solid #f0f0f0; margin-bottom:8px; background:#fff;}
+    .food-thumb{width:64px; height:64px; border-radius:8px; object-fit:cover; background:#eee; flex-shrink:0;}
+    .food-info{flex:1;}
+    .food-meta{font-size:13px; color:#666;}
+    .action-btn{background:transparent; border:0; color:var(--danger); cursor:pointer; font-weight:700;}
+
+    /* responsive */
+    @media (max-width:900px){
+      .wrap{flex-direction:column;}
+      .sidebar{width:100%; max-width:100%; height:auto;}
+      .main{height:auto;}
+    }
+
+    /* toast */
+    #toast{position:fixed; right:18px; bottom:18px; background:#222;color:#fff; padding:10px 14px; border-radius:10px; display:none; z-index:9999;}
+    .flex-between{display:flex; justify-content:space-between; align-items:center;}
+    .muted-center{text-align:center; color:#888; padding:14px;}
+  </style>
+</head>
+<body>
+  <h1>Food & Health Tracker (ส่วนตัว)</h1>
+  <div class="wrap">
+    <!-- SIDEBAR: Calendar + Controls -->
+    <aside class="sidebar">
+      <div class="card">
+        <div class="cal-header">
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button id="prevMonth" class="btn-ghost small">◀</button>
+            <div id="monthLabel" style="font-weight:700;"></div>
+            <button id="nextMonth" class="btn-ghost small">▶</button>
+          </div>
+          <div>
+            <button id="todayBtn" class="small btn-ghost">Today</button>
+          </div>
+        </div>
+
+        <div class="calendar">
+          <div style="display:grid; grid-template-columns:repeat(7,1fr); gap:6px; margin-bottom:6px;">
+            <div class="muted small" style="text-align:center">อา</div>
+            <div class="muted small" style="text-align:center">จ</div>
+            <div class="muted small" style="text-align:center">อ</div>
+            <div class="muted small" style="text-align:center">พ</div>
+            <div class="muted small" style="text-align:center">พฤ</div>
+            <div class="muted small" style="text-align:center">ศ</div>
+            <div class="muted small" style="text-align:center">ส</div>
+          </div>
+          <div id="calGrid" class="cal-grid"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <label for="selectedDate">วันที่ที่เลือก</label>
+        <input type="date" id="selectedDate" />
+        <div style="margin-top:10px;" class="flex-between">
+          <div class="muted">สรุปแคลของวัน</div>
+          <div id="dailyCalories" style="font-weight:700">0 kcal</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; gap:8px;">
+          <button id="exportBtn" class="small">Export .json</button>
+          <button id="importBtn" class="small btn-ghost">Import .json</button>
+          <input type="file" id="importFile" accept="application/json" style="display:none;">
+        </div>
+        <div style="margin-top:10px;" class="muted small">
+          สำรองข้อมูลก่อนล้างระบบ หรือย้ายเครื่อง
+        </div>
+        <hr style="margin:12px 0; border:none; border-top:1px solid #eee" />
+        <button id="clearBtn" class="small" style="background:var(--danger)">ล้างข้อมูลทั้งหมด</button>
+      </div>
+    </aside>
+
+    <!-- MAIN: tabs and content -->
+    <main class="main">
+      <!-- TAB: Log Food -->
+      <section class="card" aria-labelledby="logFoodTitle">
+        <div class="flex-between">
+          <h2 id="logFoodTitle" style="font-size:18px;margin:0">บันทึกอาหาร</h2>
+          <div class="muted">ใช้บน iPad / touch-friendly</div>
+        </div>
+
+        <div style="margin-top:10px;" class="row">
+          <div style="flex:1">
+            <label>รูปอาหาร (ถ้ามี)</label>
+            <input id="foodImage" type="file" accept="image/*">
+          </div>
+          <div style="width:120px;">
+            <label>หมวดหมู่</label>
+            <select id="foodCategory">
+              <option value="อาหารหลัก">อาหารหลัก</option>
+              <option value="ของว่าง">ของว่าง</option>
+              <option value="ของหวาน">ของหวาน</option>
+              <option value="เครื่องดื่ม">เครื่องดื่ม</option>
+              <option value="อื่นๆ">อื่นๆ</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="margin-top:10px;" class="row">
+          <div style="flex:2">
+            <label>ชื่ออาหาร</label>
+            <input id="foodName" type="text" placeholder="ตัวอย่าง: ข้าวไข่เจียว">
+          </div>
+          <div style="width:140px;">
+            <label>แคลอรี่ (kcal)</label>
+            <input id="foodCalories" type="number" min="0" placeholder="0">
+          </div>
+        </div>
+
+        <div style="margin-top:10px;" class="row">
+          <div style="flex:1">
+            <label>บันทึกวันที่</label>
+            <input id="foodDate" type="date">
+          </div>
+          <div style="width:180px; display:flex; align-items:flex-end;">
+            <button id="saveFoodBtn" style="width:100%;">บันทึกอาหาร</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Today's list and actions -->
+      <section id="todayList" class="card">
+        <div class="flex-between">
+          <div><strong>รายการอาหารวันที่ <span id="showDateLabel"></span></strong></div>
+          <div class="muted">รวม: <span id="showTotalLabel">0 kcal</span></div>
+        </div>
+        <div id="foodsContainer" style="margin-top:10px;"></div>
+      </section>
+
+      <!-- Weight -->
+      <section class="card">
+        <div class="flex-between">
+          <h2 style="font-size:18px;margin:0">บันทึกน้ำหนัก</h2>
+          <div class="muted">วัดเป็น กก.</div>
+        </div>
+        <div style="margin-top:10px;" class="row">
+          <div style="flex:1">
+            <label>น้ำหนัก (กก.)</label>
+            <input id="weightInput" type="number" placeholder="เช่น 68.5" step="0.1" min="0">
+          </div>
+          <div style="width:200px">
+            <label>วันที่</label>
+            <input id="weightDate" type="date">
+          </div>
+          <div style="width:120px; display:flex; align-items:flex-end;">
+            <button id="saveWeightBtn">บันทึก</button>
+          </div>
+        </div>
+
+        <div style="margin-top:12px;">
+          <canvas id="weightChart" height="120"></canvas>
+        </div>
+      </section>
+
+      <!-- Monthly calories graph -->
+      <section class="card">
+        <h2 style="font-size:16px;margin:0 0 8px 0">กราฟแคลอรี่ (เดือนที่เลือก)</h2>
+        <canvas id="calChart" height="120"></canvas>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast"></div>
+
+<script>
+/* -------------------------
+   Utilities and storage layer
+   - Uses IndexedDB for persistence (stores: foods, weights, images)
+   - Fallback to localStorage if IndexedDB unavailable
+   ------------------------- */
+
+const DB_NAME = 'foodTrackerDB_v1';
+const DB_VERSION = 1;
+const STORES = { FOODS: 'foods', WEIGHTS: 'weights', IMAGES: 'images' };
+let db = null;
+let useLocalStorageFallback = false;
+
+/* --- toast --- */
+function toast(msg, time=2500){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(t._timer);
+  t._timer = setTimeout(()=> t.style.display='none', time);
+}
+
+/* --- IndexedDB helper (wrapped in promises) --- */
+function openDB(){
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) {
+      useLocalStorageFallback = true;
+      console.warn('IndexedDB not available, using localStorage fallback.');
+      return resolve(null);
+    }
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = ev => {
+      const idb = ev.target.result;
+      if (!idb.objectStoreNames.contains(STORES.FOODS)) idb.createObjectStore(STORES.FOODS, { keyPath: 'id' });
+      if (!idb.objectStoreNames.contains(STORES.WEIGHTS)) idb.createObjectStore(STORES.WEIGHTS, { keyPath: 'id' });
+      if (!idb.objectStoreNames.contains(STORES.IMAGES)) idb.createObjectStore(STORES.IMAGES, { keyPath: 'id' });
+    };
+    req.onsuccess = () => {
+      db = req.result;
+      resolve(db);
+    };
+    req.onerror = () => {
+      console.error('IndexedDB open error', req.error);
+      useLocalStorageFallback = true;
+      resolve(null);
+    };
+  });
+}
+
+function idbTransaction(storeName, mode='readwrite'){
+  return new Promise((resolve, reject) => {
+    if (useLocalStorageFallback || !db) return reject('No IDB');
+    try {
+      const tx = db.transaction(storeName, mode);
+      const store = tx.objectStore(storeName);
+      resolve({tx, store});
+    } catch (e){
+      reject(e);
+    }
+  });
+}
+
+async function idbPut(storeName, obj){
+  if (useLocalStorageFallback || !db) {
+    // localStorage fallback
+    const key = `${storeName}`;
+    const arr = JSON.parse(localStorage.getItem(key) || '[]');
+    // replace if id exists else push
+    const idx = arr.findIndex(x => x.id === obj.id);
+    if (idx >= 0) arr[idx] = obj; else arr.push(obj);
+    localStorage.setItem(key, JSON.stringify(arr));
+    return obj;
+  }
+  const {store, tx} = await idbTransaction(storeName);
+  return new Promise((resolve, reject) => {
+    const req = store.put(obj);
+    req.onsuccess = () => resolve(obj);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbGetAll(storeName){
+  if (useLocalStorageFallback || !db) {
+    return JSON.parse(localStorage.getItem(storeName) || '[]');
+  }
+  const {store} = await idbTransaction(storeName,'readonly');
+  return new Promise((resolve, reject) => {
+    const req = store.getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbGet(storeName, key){
+  if (useLocalStorageFallback || !db) {
+    const arr = JSON.parse(localStorage.getItem(storeName) || '[]');
+    return arr.find(x => x.id === key) || null;
+  }
+  const {store} = await idbTransaction(storeName,'readonly');
+  return new Promise((resolve, reject) => {
+    const req = store.get(key);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbDelete(storeName, key){
+  if (useLocalStorageFallback || !db) {
+    const arr = JSON.parse(localStorage.getItem(storeName) || '[]');
+    const filtered = arr.filter(x => x.id !== key);
+    localStorage.setItem(storeName, JSON.stringify(filtered));
+    return;
+  }
+  const {store} = await idbTransaction(storeName);
+  return new Promise((resolve, reject) => {
+    const req = store.delete(key);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/* -------------------------
+   Image handling (compress & store)
+   - compressImage(file, maxWidth) => Blob
+   - saveImageBlob => store Blob in IndexedDB images store with id
+   - getImageURL => returns object URL (reusable)
+   ------------------------- */
+function compressImage(file, maxWidth=1200, quality=0.75){
+  return new Promise((resolve, reject) => {
+    if (!file) return resolve(null);
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        let {width, height} = img;
+        if (width > maxWidth) {
+          const ratio = maxWidth / width;
+          width = maxWidth;
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob((blob) => {
+          resolve(blob);
+        }, 'image/jpeg', quality);
+      };
+      img.onerror = (err) => {
+        console.error('Image load error', err);
+        resolve(null);
+      };
+      img.src = e.target.result;
+    };
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+}
+
+async function saveImageBlob(blob){
+  if (!blob) return null;
+  const id = 'img_' + Date.now() + '_' + Math.floor(Math.random()*99999);
+  if (useLocalStorageFallback || !db) {
+    // convert to base64 and store in localStorage
+    const reader = new FileReader();
+    const baseKey = `images`;
+    const arr = JSON.parse(localStorage.getItem(baseKey) || '[]');
+    return new Promise((resolve) => {
+      reader.onload = () => {
+        arr.push({ id, data: reader.result });
+        localStorage.setItem(baseKey, JSON.stringify(arr));
+        resolve(id);
+      };
+      reader.readAsDataURL(blob);
+    });
+  }
+  await idbPut(STORES.IMAGES, { id, blob }); // store blob
+  return id;
+}
+
+async function getImageURL(id){
+  if (!id) return null;
+  if (useLocalStorageFallback || !db) {
+    const arr = JSON.parse(localStorage.getItem('images') || '[]');
+    const rec = arr.find(x => x.id === id);
+    return rec ? rec.data : null;
+  }
+  const rec = await idbGet(STORES.IMAGES, id);
+  if (!rec || !rec.blob) return null;
+  const url = URL.createObjectURL(rec.blob);
+  return url;
+}
+
+/* -------------------------
+   Data models
+   - Food: {id, date(YYYY-MM-DD), name, calories (number), category, imageId, createdAt}
+   - Weight: {id, date(YYYY-MM-DD), weight (number), createdAt}
+   ------------------------- */
+
+function mkId(prefix='id'){
+  return prefix + '_' + Date.now() + '_' + Math.floor(Math.random()*99999);
+}
+
+/* Save food entry */
+async function saveFoodEntry({date, name, calories, category, imageFile}){
+  if (!date || !name) throw new Error('ต้องระบุวันที่และชื่ออาหาร');
+  const cal = Number(calories) || 0;
+  const id = mkId('food');
+  let imageId = null;
+  if (imageFile){
+    // compress then save
+    const blob = await compressImage(imageFile, 1200, 0.75);
+    if (blob){
+      if (blob.size > 2_500_000) { // > ~2.5MB
+        toast('รูปภาพใหญ่เกินไป จะบีบอัดอีกครั้ง');
+        // further compress
+        const blob2 = await compressImage(imageFile, 800, 0.6);
+        if (blob2) imageId = await saveImageBlob(blob2);
+      } else {
+        imageId = await saveImageBlob(blob);
+      }
+    }
+  }
+  const obj = { id, date, name, calories: cal, category, imageId, createdAt: new Date().toISOString() };
+  await idbPut(STORES.FOODS, obj);
+  return obj;
+}
+
+/* Get foods for a specific date */
+async function getFoodsByDate(date){
+  const all = await idbGetAll(STORES.FOODS);
+  return all.filter(f => f.date === date).sort((a,b)=> a.createdAt < b.createdAt ? 1 : -1);
+}
+
+/* Delete food by id (also remove image if exists) */
+async function deleteFoodEntry(id){
+  const rec = await idbGet(STORES.FOODS, id);
+  if (!rec) return;
+  if (rec.imageId) {
+    await idbDelete(STORES.IMAGES, rec.imageId).catch(()=>{ /* ignore */ });
+  }
+  await idbDelete(STORES.FOODS, id);
+}
+
+/* Save weight */
+async function saveWeightEntry({date, weight}){
+  if (!date || !weight) throw new Error('ต้องระบุน้ำหนักและวันที่');
+  const id = mkId('wt');
+  const w = { id, date, weight: Number(weight), createdAt: new Date().toISOString() };
+  await idbPut(STORES.WEIGHTS, w);
+  return w;
+}
+
+/* Get weights (all) */
+async function getAllWeights(){
+  const all = await idbGetAll(STORES.WEIGHTS);
+  return all.sort((a,b)=> new Date(a.date) - new Date(b.date));
+}
+
+/* Export all data as JSON */
+async function exportAllData(){
+  const foods = await idbGetAll(STORES.FOODS);
+  const weights = await idbGetAll(STORES.WEIGHTS);
+  // images: if idb, we will skip blobs (not serializable) and convert to base64 when fallback
+  let images = [];
+  if (useLocalStorageFallback || !db) {
+    images = JSON.parse(localStorage.getItem('images') || '[]');
+  } else {
+    // convert blobs to base64 for export
+    const imgs = await idbGetAll(STORES.IMAGES);
+    images = await Promise.all(imgs.map(async rec => {
+      if (!rec.blob) return { id: rec.id, data: null };
+      const data = await blobToDataURL(rec.blob);
+      return { id: rec.id, data };
+    }));
+  }
+  return { meta:{ exportedAt: new Date().toISOString() }, foods, weights, images };
+}
+function blobToDataURL(blob){
+  return new Promise((resolve)=>{
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.readAsDataURL(blob);
+  });
+}
+
+/* Import data (simple merge) */
+async function importAllData(payload){
+  if (!payload) throw new Error('ไฟล์ไม่ถูกต้อง');
+  const { foods=[] , weights=[], images=[] } = payload;
+  // images: store as base64 blobs when possible
+  for (const im of images){
+    if (!im || !im.id || !im.data) continue;
+    if (useLocalStorageFallback || !db) {
+      // append to localStorage images if not exists
+      const arr = JSON.parse(localStorage.getItem('images') || '[]');
+      if (!arr.find(x=>x.id===im.id)) arr.push(im);
+      localStorage.setItem('images', JSON.stringify(arr));
+    } else {
+      // convert dataURL to blob
+      const blob = dataURLtoBlob(im.data);
+      await idbPut(STORES.IMAGES, { id: im.id, blob });
+    }
+  }
+  for (const f of foods){
+    if (!f.id) f.id = mkId('food');
+    await idbPut(STORES.FOODS, f);
+  }
+  for (const w of weights){
+    if (!w.id) w.id = mkId('wt');
+    await idbPut(STORES.WEIGHTS, w);
+  }
+}
+
+/* helper: dataURL -> blob */
+function dataURLtoBlob(dataurl) {
+  var arr = dataurl.split(','), mime = arr[0].match(/:(.*?);/)[1],
+      bstr = atob(arr[1]), n = bstr.length, u8arr = new Uint8Array(n);
+  while(n--) u8arr[n] = bstr.charCodeAt(n);
+  return new Blob([u8arr], {type:mime});
+}
+
+/* Clear all stores (use with caution) */
+async function clearAllData(){
+  if (useLocalStorageFallback || !db) {
+    localStorage.removeItem(STORES.FOODS);
+    localStorage.removeItem(STORES.WEIGHTS);
+    localStorage.removeItem('images');
+    return;
+  }
+  const tx = db.transaction([STORES.FOODS, STORES.WEIGHTS, STORES.IMAGES], 'readwrite');
+  tx.objectStore(STORES.FOODS).clear();
+  tx.objectStore(STORES.WEIGHTS).clear();
+  tx.objectStore(STORES.IMAGES).clear();
+  return new Promise((res,rej) => {
+    tx.oncomplete = res;
+    tx.onerror = rej;
+  });
+}
+
+/* -------------------------
+   UI logic
+   ------------------------- */
+
+const ui = {
+  selectedDateInput: document.getElementById('selectedDate'),
+  foodDateInput: document.getElementById('foodDate'),
+  showDateLabel: document.getElementById('showDateLabel'),
+  showTotalLabel: document.getElementById('showTotalLabel'),
+  foodsContainer: document.getElementById('foodsContainer'),
+  dailyCaloriesSpan: document.getElementById('dailyCalories'),
+  monthLabel: document.getElementById('monthLabel'),
+  calGrid: document.getElementById('calGrid'),
+  prevMonthBtn: document.getElementById('prevMonth'),
+  nextMonthBtn: document.getElementById('nextMonth'),
+  todayBtn: document.getElementById('todayBtn'),
+  importFileInput: document.getElementById('importFile'),
+  weightChartCanvas: document.getElementById('weightChart'),
+  calChartCanvas: document.getElementById('calChart')
+};
+
+let currentMonth = new Date(); // used by calendar (set to first day of month when rendering)
+let currentSelectedDate = (new Date()).toISOString().slice(0,10);
+
+/* initialize default dates */
+function initDates(){
+  const today = new Date();
+  const iso = today.toISOString().slice(0,10);
+  ui.selectedDateInput.value = iso;
+  ui.foodDateInput.value = iso;
+  ui.weightDate.value = iso;
+  currentSelectedDate = iso;
+}
+
+/* Render calendar for currentMonth */
+async function renderCalendar(){
+  // set first day to 1
+  const first = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
+  const month = first.getMonth();
+  ui.monthLabel.textContent = first.toLocaleString('th-TH', { month:'long', year:'numeric' });
+  // compute start day of week (Sunday=0)
+  const startDay = first.getDay();
+  const daysInMonth = new Date(first.getFullYear(), first.getMonth()+1, 0).getDate();
+
+  // prepare calories per day map
+  const allFoods = await idbGetAll(STORES.FOODS);
+  const calMap = {}; // yyyy-mm-dd -> sum
+  for (const f of allFoods){
+    calMap[f.date] = (calMap[f.date] || 0) + Number(f.calories || 0);
+  }
+
+  ui.calGrid.innerHTML = '';
+  // fill leading empty cells
+  for (let i=0;i<startDay;i++){
+    ui.calGrid.insertAdjacentHTML('beforeend', `<div class="cal-day" style="background:transparent;box-shadow:none"></div>`);
+  }
+  for (let d=1; d<=daysInMonth; d++){
+    const dateStr = new Date(first.getFullYear(), first.getMonth(), d).toISOString().slice(0,10);
+    const sum = calMap[dateStr] || 0;
+    const isToday = dateStr === (new Date()).toISOString().slice(0,10);
+    const html = `
+      <div class="cal-day ${isToday? 'today':''}" data-date="${dateStr}">
+        <div class="date-num">${d}</div>
+        ${sum>0 ? `<div class="cal-sum">${sum} kcal</div>` : ''}
+      </div>
+    `;
+    ui.calGrid.insertAdjacentHTML('beforeend', html);
+  }
+  // attach click handlers
+  ui.calGrid.querySelectorAll('.cal-day[data-date]').forEach(el=>{
+    el.onclick = () => {
+      const dt = el.getAttribute('data-date');
+      selectDate(dt);
+    };
+  });
+}
+
+/* select a date and update UI */
+async function selectDate(isoDate){
+  currentSelectedDate = isoDate;
+  ui.selectedDateInput.value = isoDate;
+  ui.foodDateInput.value = isoDate;
+  ui.showDateLabel.textContent = formatDateThai(isoDate);
+  await renderFoodsForSelectedDate();
+  await updateDailySummary();
+  await updateCharts();
+}
+
+/* show foods for selected date */
+async function renderFoodsForSelectedDate(){
+  const list = await getFoodsByDate(currentSelectedDate);
+  ui.foodsContainer.innerHTML = '';
+  if (list.length === 0){
+    ui.foodsContainer.innerHTML = `<div class="muted-center">ยังไม่มีรายการอาหารในวันนี้</div>`;
+    return;
+  }
+  for (const item of list){
+    const thumbUrl = item.imageId ? await getImageURL(item.imageId) : null;
+    const el = document.createElement('div');
+    el.className = 'food-row';
+    el.innerHTML = `
+      <img class="food-thumb" src="${thumbUrl || 'data:image/svg+xml;utf8,<svg xmlns=&quot;http://www.w3.org/2000/svg&quot; width=&quot;64&quot; height=&quot;64&quot; viewBox=&quot;0 0 24 24&quot;><rect width=&quot;24&quot; height=&quot;24&quot; fill=%22%23f0f0f0%22/></svg>'}" alt="img">
+      <div class="food-info">
+        <div style="font-weight:700">${escapeHtml(item.name)}</div>
+        <div class="food-meta">${escapeHtml(item.category)} · ${item.calories} kcal</div>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-end;">
+        <button class="action-btn" data-id="${item.id}">ลบ</button>
+        <div class="muted" style="font-size:12px">${new Date(item.createdAt).toLocaleTimeString('th-TH')}</div>
+      </div>
+    `;
+    ui.foodsContainer.appendChild(el);
+    el.querySelector('.action-btn').onclick = async (ev) => {
+      const id = ev.target.getAttribute('data-id');
+      if (!confirm('ต้องการลบรายการนี้จริงหรือไม่?')) return;
+      await deleteFoodEntry(id);
+      toast('ลบแล้ว');
+      await renderCalendar();
+      await renderFoodsForSelectedDate();
+      await updateDailySummary();
+      await updateCharts();
+    };
+  }
+}
+
+/* update daily summary (sum of calories) */
+async function updateDailySummary(){
+  const list = await getFoodsByDate(currentSelectedDate);
+  const sum = list.reduce((s, i) => s + (Number(i.calories)||0), 0);
+  ui.dailyCaloriesSpan.textContent = `${sum} kcal`;
+  document.getElementById('showTotalLabel').textContent = `${sum} kcal`;
+}
+
+/* -------------------------
+   Charts (Chart.js)
+   - weightChart: show last N entries
+   - calChart: calories per day in month
+   ------------------------- */
+let weightChart = null;
+let calChart = null;
+
+async function updateCharts(){
+  await updateWeightChart();
+  await updateCalChart();
+}
+
+async function updateWeightChart(){
+  const weights = await getAllWeights();
+  // use last 30 entries by date
+  const sorted = weights.sort((a,b)=> new Date(a.date) - new Date(b.date)).slice(-60);
+  const labels = sorted.map(w => w.date);
+  const data = sorted.map(w => Number(w.weight));
+  const ctx = ui.weightChartCanvas.getContext('2d');
+  if (weightChart) weightChart.destroy();
+  weightChart = new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets: [{ label:'น้ำหนัก (kg)', data, fill:false, tension:0.2 }] },
+    options: {
+      responsive:true,
+      plugins:{ legend:{display:false} },
+      scales:{ x:{ ticks:{autoSkip:true, maxTicksLimit:8} }, y:{ beginAtZero:false } }
+    }
+  });
+}
+
+async function updateCalChart(){
+  // build days for currentMonth
+  const first = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
+  const daysInMonth = new Date(first.getFullYear(), first.getMonth()+1, 0).getDate();
+  const labels = [];
+  for (let d=1; d<=daysInMonth; d++){
+    const iso = new Date(first.getFullYear(), first.getMonth(), d).toISOString().slice(0,10);
+    labels.push(iso.slice(8,10)); // day number
+  }
+  // map calories
+  const allFoods = await idbGetAll(STORES.FOODS);
+  const calMap = {};
+  for (const f of allFoods) calMap[f.date] = (calMap[f.date] || 0) + Number(f.calories || 0);
+  const data = [];
+  for (let d=1; d<=daysInMonth; d++){
+    const iso = new Date(first.getFullYear(), first.getMonth(), d).toISOString().slice(0,10);
+    data.push(calMap[iso] || 0);
+  }
+  const ctx = ui.calChartCanvas.getContext('2d');
+  if (calChart) calChart.destroy();
+  calChart = new Chart(ctx, {
+    type:'bar',
+    data:{ labels, datasets:[{ label:'kcal', data }] },
+    options:{ responsive:true, plugins:{ legend:{display:false} }, scales:{ x:{}, y:{ beginAtZero:true } } }
+  });
+}
+
+/* -------------------------
+   Event bindings for UI controls
+   ------------------------- */
+document.getElementById('saveFoodBtn').onclick = async () => {
+  try {
+    const fileInput = document.getElementById('foodImage');
+    const file = fileInput.files && fileInput.files[0];
+    const name = document.getElementById('foodName').value.trim();
+    const calories = document.getElementById('foodCalories').value;
+    const category = document.getElementById('foodCategory').value;
+    const date = document.getElementById('foodDate').value;
+    if (!name) return toast('กรุณากรอกชื่ออาหาร');
+    if (!date) return toast('กรุณาเลือกวันที่');
+    await saveFoodEntry({date, name, calories, category, imageFile: file});
+    // reset small inputs (not image)
+    document.getElementById('foodName').value = '';
+    document.getElementById('foodCalories').value = '';
+    document.getElementById('foodImage').value = '';
+    toast('บันทึกเรียบร้อย');
+    await renderCalendar();
+    await selectDate(date);
+  } catch (e){ console.error(e); toast('เกิดข้อผิดพลาดในการบันทึก'); }
+};
+
+document.getElementById('saveWeightBtn').onclick = async () => {
+  try {
+    const weightVal = document.getElementById('weightInput').value;
+    const date = document.getElementById('weightDate').value;
+    if (!weightVal || !date) return toast('กรุณากรอกน้ำหนักและวันที่');
+    await saveWeightEntry({date, weight: weightVal});
+    toast('บันทึกน้ำหนักเรียบร้อย');
+    await updateCharts();
+  } catch (e){ console.error(e); toast('เกิดข้อผิดพลาดในการบันทึกน้ำหนัก'); }
+};
+
+/* Date selectors */
+ui.selectedDateInput.onchange = async (ev) => {
+  await selectDate(ev.target.value);
+};
+document.getElementById('foodDate').onchange = (ev) => {
+  // nothing special
+};
+document.getElementById('weightDate').onchange = () => {};
+
+/* calendar navigation */
+ui.prevMonthBtn.onclick = () => { currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth()-1, 1); renderCalendar(); updateCharts(); };
+ui.nextMonthBtn.onclick = () => { currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth()+1, 1); renderCalendar(); updateCharts(); };
+ui.todayBtn.onclick = () => { currentMonth = new Date(); renderCalendar(); selectDate((new Date()).toISOString().slice(0,10)); };
+
+/* export / import */
+document.getElementById('exportBtn').onclick = async () => {
+  try {
+    const payload = await exportAllData();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type:'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `foodtracker_backup_${new Date().toISOString().slice(0,10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast('Export เสร็จแล้ว');
+  } catch (e){ console.error(e); toast('Export ผิดพลาด'); }
+};
+document.getElementById('importBtn').onclick = () => document.getElementById('importFile').click();
+ui.importFileInput.onchange = async (ev) => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const txt = await f.text();
+  try {
+    const payload = JSON.parse(txt);
+    if (!confirm('นำเข้าข้อมูลจะรวมเข้ากับข้อมูลเดิม (ไม่ย้อนกลับ) ต้องการนำเข้าหรือไม่?')) return;
+    await importAllData(payload);
+    toast('นำเข้าเสร็จแล้ว');
+    await renderCalendar();
+    await selectDate(currentSelectedDate);
+    await updateCharts();
+  } catch (e){ console.error(e); toast('ไฟล์ไม่ถูกต้อง'); }
+};
+
+/* clear all data */
+document.getElementById('clearBtn').onclick = async () => {
+  if (!confirm('ล้างข้อมูลทั้งหมด? การกระทำนี้ไม่สามารถย้อนกลับได้')) return;
+  await clearAllData();
+  toast('ล้างข้อมูลแล้ว');
+  await renderCalendar();
+  await selectDate((new Date()).toISOString().slice(0,10));
+  await updateCharts();
+};
+
+/* -------------------------
+   Helpers
+   ------------------------- */
+
+function formatDateThai(iso){
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleDateString('th-TH', { day:'2-digit', month:'short', year:'numeric' });
+}
+function escapeHtml(s){
+  return s ? s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') : '';
+}
+
+/* -------------------------
+   Initialization
+   ------------------------- */
+async function initApp(){
+  // try opening DB
+  await openDB();
+  initDates();
+  // set currentMonth to beginning of selected date
+  const sd = ui.selectedDateInput.value || (new Date()).toISOString().slice(0,10);
+  const [y,m,day] = sd.split('-').map(Number);
+  currentMonth = new Date(y, m-1, 1);
+  await renderCalendar();
+  await selectDate(sd);
+  await updateCharts();
+  toast('พร้อมใช้งาน ✅', 1200);
+}
+
+/* run */
+initApp().catch(err => {
+  console.error('init error', err);
+  toast('เริ่มระบบมีปัญหา ลองรีโหลดหน้า');
+});
+</script>
+</body>
+</html>
